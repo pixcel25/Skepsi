@@ -6,21 +6,29 @@ A black-and-white, read-only blog hosted on GitHub Pages. Articles are written i
 
 ```
 skepsi/
-├── index.html          # Main page (article list + reader)
-├── style.css           # Custom styles & markdown prose
-├── app.js              # Blog engine (routing, rendering, theme)
+├── index.html                  # Main page (article list + reader + shots)
+├── tailwind.css                # Pre-built minified Tailwind utilities
+├── style.css                   # Custom styles & markdown prose
+├── app.js                      # Blog engine (routing, rendering, theme)
+├── favicon.png                 # Optimized 64x64 favicon
+├── apple-touch-icon.png        # 180x180 iOS touch icon
 ├── articles/
-│   ├── posts.json      # Article index (metadata)
-│   ├── AI-experience.md
+│   ├── posts.json              # Article index (metadata, newest first)
+│   ├── feed.xml                # RSS 2.0 feed
+│   ├── shots.md                # Short-form notes (Shots!)
+│   ├── software2026.md
+│   ├── Friction in Programming.md
+│   ├── pay-that-toll.md
+│   ├── internet.md
 │   ├── hackathon.md
-│   └── internet.md
+│   └── AI-experience.md
 └── README.md
 ```
 
 ## Adding a New Article
 
-1. Write your article in Markdown and save it in the `articles/` folder (e.g., `my-new-post.md`)
-2. Add an entry to `articles/posts.json`:
+1. Write your article in Markdown and save it in the `articles/` folder (e.g., `my-new-post.md`). Prefer kebab-case filenames and omit a top-level `# Title` (the reader renders `title` from `posts.json` automatically).
+2. Add an entry at the top of `articles/posts.json`:
 
 ```json
 {
@@ -31,13 +39,14 @@ skepsi/
 }
 ```
 
-3. Commit and push. That's it.
+3. Add a matching `<item>` to `articles/feed.xml` and update `<lastBuildDate>`.
+4. Commit and push. That's it.
 
 > **Note:** The `slug` must match the `.md` filename (without the extension).
 
 ## Day / Night Mode
 
-Click the moon/sun icon in the top-right corner. Your preference is saved in `localStorage` and persists across sessions. If no preference is set, it follows your system theme.
+Click the moon/sun icon in the top-right corner. Your preference is saved in `localStorage` and persists across sessions. If no preference is set, it follows your system theme live.
 
 ## RSS Feed
 
@@ -53,10 +62,10 @@ Subscribe using the RSS icon in the top-right corner or open `articles/feed.xml`
 
 ## Tech Stack
 
-- **HTML / CSS / JavaScript** — No frameworks, no build step
-- **Tailwind CSS** — Via CDN for utility classes
-- **marked.js** — Client-side Markdown rendering
-- **Google Fonts** — Inter, Newsreader, JetBrains Mono
+- **HTML / CSS / JavaScript** — No frameworks, no build step required to deploy
+- **Tailwind CSS** — Pre-built static `tailwind.css` (zero runtime JS compiler)
+- **marked.js + DOMPurify** — Version-pinned with SRI for safe client-side Markdown rendering
+- **Google Fonts** — Inter, Newsreader, JetBrains Mono (only used weights)
 
 ## Design Principles
 

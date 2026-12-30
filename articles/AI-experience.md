@@ -1,5 +1,3 @@
-# The Next Step for AI Is Experience
-
 As of the day writing this AI is still heavily subsidised and there is still a long way till AI companies turn profitable, but how are they supposed to? They cannot charge the free tier users as they are the ones bringing the new users in. So charge the pro users more? Well no, if you charge them more for the same usage they will definitely migrate unless they are staying due to the app and not the best value.
 
 As AI models become smarter the token usage will increase and users will notice they're running out of tokens quicker this will frustrate many as they are used to the great free AI for all era so AI companies will have to retain their users. AI companies cannot retain users only based on giving the best model since the best model is a moving target so only the experience of the app actually matters since even if the model is slightly weaker but the experience is good the user is more likely to stay for the experience itself.

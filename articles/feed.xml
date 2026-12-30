@@ -1,11 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0">
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
   <channel>
     <title>Skepsi</title>
     <link>https://pixcel25.github.io/skepsi/</link>
+    <atom:link href="https://pixcel25.github.io/skepsi/articles/feed.xml" rel="self" type="application/rss+xml" />
     <description>A minimalist blog for long-form reading by pixcel25.</description>
     <language>en-us</language>
-    <lastBuildDate>Sat, 07 Nov 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Wed, 30 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <item>
+      <title>Software I am thankful for in 2026</title>
+      <link>https://pixcel25.github.io/skepsi/?article=software2026</link>
+      <guid isPermaLink="true">https://pixcel25.github.io/skepsi/?article=software2026</guid>
+      <description>Five software applications that helped my day-to-day workflow in 2026.</description>
+      <pubDate>Wed, 30 Dec 2026 00:00:00 GMT</pubDate>
+    </item>
     <item>
       <title>Friction in Programming</title>
       <link>https://pixcel25.github.io/skepsi/?article=Friction%20in%20Programming</link>
@@ -18,7 +26,7 @@
       <link>https://pixcel25.github.io/skepsi/?article=pay-that-toll</link>
       <guid isPermaLink="true">https://pixcel25.github.io/skepsi/?article=pay-that-toll</guid>
       <description>Everything has a toll, a price to pay.</description>
-      <pubDate>Fri, 10 Oct 2026 00:00:00 GMT</pubDate>
+      <pubDate>Sat, 10 Oct 2026 00:00:00 GMT</pubDate>
     </item>
     <item>
       <title>Rebuilding the internet</title>

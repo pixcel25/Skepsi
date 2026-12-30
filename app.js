@@ -9,91 +9,198 @@
   'use strict';
 
   // --- DOM Elements ---
-  const heroSection     = document.getElementById('hero-section');
-  const articleList     = document.getElementById('article-list');
+  const siteLogo          = document.getElementById('site-logo');
+  const heroSection       = document.getElementById('hero-section');
+  const articleList       = document.getElementById('article-list');
   const articlesContainer = document.getElementById('articles-container');
-  const loadingState    = document.getElementById('loading-state');
-  const emptyState      = document.getElementById('empty-state');
-  const articleReader   = document.getElementById('article-reader');
-  const articleTitle    = document.getElementById('article-title');
-  const articleDate     = document.getElementById('article-date');
-  const articleContent  = document.getElementById('article-content');
-  const backButton      = document.getElementById('back-button');
-  const themeToggle     = document.getElementById('theme-toggle');
-  const footerYear      = document.getElementById('footer-year');
-  const progressBar     = document.getElementById('progress-bar');
-  const tocMobile       = document.getElementById('toc-mobile');
-  const tocMobileToggle = document.getElementById('toc-mobile-toggle');
-  const tocMobileList   = document.getElementById('toc-mobile-list');
-  const tocChevron      = document.getElementById('toc-chevron');
-  const tocDesktop      = document.getElementById('toc-desktop');
-  const tocDesktopList  = document.getElementById('toc-desktop-list');
-  const articleNav      = document.getElementById('article-nav');
-  const navPrev         = document.getElementById('nav-prev');
-  const navPrevTitle    = document.getElementById('nav-prev-title');
-  const navNext         = document.getElementById('nav-next');
-  const navNextTitle    = document.getElementById('nav-next-title');
-  const shareButton     = document.getElementById('share-button');
-  const shareIcon       = document.getElementById('share-icon');
-  const shareLabel      = document.getElementById('share-label');
-  const tabArticles     = document.getElementById('tab-articles');
-  const tabShots        = document.getElementById('tab-shots');
-  const shotsView       = document.getElementById('shots-view');
-  const shotsContainer  = document.getElementById('shots-container');
-  const shotsLoading    = document.getElementById('shots-loading');
+  const loadingState      = document.getElementById('loading-state');
+  const emptyState        = document.getElementById('empty-state');
+  const articleReader     = document.getElementById('article-reader');
+  const articleTitle      = document.getElementById('article-title');
+  const articleDate       = document.getElementById('article-date');
+  const articleContent    = document.getElementById('article-content');
+  const backButton        = document.getElementById('back-button');
+  const themeToggle       = document.getElementById('theme-toggle');
+  const themeColorMeta    = document.querySelector('meta[name="theme-color"]');
+  const footerYear        = document.getElementById('footer-year');
+  const progressBar       = document.getElementById('progress-bar');
+  const tocMobile         = document.getElementById('toc-mobile');
+  const tocMobileToggle   = document.getElementById('toc-mobile-toggle');
+  const tocMobileList     = document.getElementById('toc-mobile-list');
+  const tocChevron        = document.getElementById('toc-chevron');
+  const tocDesktop        = document.getElementById('toc-desktop');
+  const tocDesktopList    = document.getElementById('toc-desktop-list');
+  const articleNav        = document.getElementById('article-nav');
+  const navPrev           = document.getElementById('nav-prev');
+  const navPrevTitle      = document.getElementById('nav-prev-title');
+  const navNext           = document.getElementById('nav-next');
+  const navNextTitle      = document.getElementById('nav-next-title');
+  const shareButton       = document.getElementById('share-button');
+  const shareIcon         = document.getElementById('share-icon');
+  const shareLabel        = document.getElementById('share-label');
+  const tabArticles       = document.getElementById('tab-articles');
+  const tabShots          = document.getElementById('tab-shots');
+  const shotsView         = document.getElementById('shots-view');
+  const shotsContainer    = document.getElementById('shots-container');
+  const shotsLoading      = document.getElementById('shots-loading');
 
   // --- State ---
-  let tocHeadings    = [];
-  let scrollRAF      = null;
-  let revealObserver = null;
-  let activeTab      = 'articles';
-  let activeShot     = null;
+  let tocHeadings         = [];
+  let scrollRAF           = null;
+  let revealObserver      = null;
+  let activeTab           = 'articles';
+  let activeShot          = null;
+  let postsPromise        = null;
+  let articleListRendered = false;
+  let loadRequestId       = 0;
+  let shotsLoaded         = false;
+  let shotsPromise        = null;
+  const articleCache      = new Map();
+  const copyTimers        = new WeakMap();
 
   // --- Footer year ---
   footerYear.textContent = new Date().getFullYear();
 
   // --- Theme ---
-  function getStoredTheme() { return localStorage.getItem('skepsi-theme'); }
+  function getStoredTheme() {
+    try { return localStorage.getItem('skepsi-theme'); } catch { return null; }
+  }
 
-  function applyTheme(theme) {
-    document.documentElement.classList.toggle('dark', theme === 'dark');
-    localStorage.setItem('skepsi-theme', theme);
+  function applyTheme(theme, persist) {
+    const isDark = theme === 'dark';
+    document.documentElement.classList.toggle('dark', isDark);
+    if (themeColorMeta) themeColorMeta.setAttribute('content', isDark ? '#000000' : '#ffffff');
+    if (persist) {
+      try { localStorage.setItem('skepsi-theme', theme); } catch {}
+    }
   }
 
   function initTheme() {
     const stored = getStoredTheme();
-    applyTheme(stored || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    applyTheme(stored || (media.matches ? 'dark' : 'light'), false);
+
+    // Follow OS theme changes when the user hasn't picked a manual preference
+    media.addEventListener('change', (e) => {
+      if (!getStoredTheme()) applyTheme(e.matches ? 'dark' : 'light', false);
+    });
   }
 
   themeToggle.addEventListener('click', () => {
-    applyTheme(document.documentElement.classList.contains('dark') ? 'light' : 'dark');
+    applyTheme(document.documentElement.classList.contains('dark') ? 'light' : 'dark', true);
   });
 
   initTheme();
 
-  // --- Marked ---
+  // --- Markdown & sanitization ---
   marked.setOptions({ breaks: true, gfm: true });
 
-  // --- Date helpers ---
+  function renderMarkdown(md) {
+    const raw = marked.parse(md);
+    return window.DOMPurify ? window.DOMPurify.sanitize(raw) : raw;
+  }
+
+  // --- Helpers ---
   function formatDate(dateString) {
     return new Date(dateString + 'T00:00:00').toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
   }
+
   function formatDateShort(dateString) {
     return new Date(dateString + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   }
 
-  // --- URL helpers ---
   function getParam(key) {
     return new URLSearchParams(window.location.search).get(key);
   }
 
   function setParams(obj) {
-    const url = new URL(window.location);
+    const url = new URL(window.location.href);
     Object.entries(obj).forEach(([k, v]) => {
       if (v == null) url.searchParams.delete(k);
       else url.searchParams.set(k, v);
     });
     return url;
+  }
+
+  function articleHref(slug) {
+    return `?article=${encodeURIComponent(slug)}`;
+  }
+
+  function isPlainLeftClick(e) {
+    return e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+  }
+
+  function slugify(text) {
+    return text.toLowerCase().replace(/[^\w\s-]/g, '').replace(/\s+/g, '-').replace(/-+/g, '-').trim();
+  }
+
+  async function copyText(text) {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+    const inp = document.createElement('input');
+    inp.value = text;
+    inp.setAttribute('readonly', '');
+    inp.style.cssText = 'position:fixed;opacity:0';
+    document.body.appendChild(inp);
+    inp.select();
+    const ok = document.execCommand('copy');
+    inp.remove();
+    if (!ok) throw new Error('Copy failed');
+  }
+
+  async function handleCopyButton(text, button, labelEl, copiedClass, onSuccess) {
+    const prevTimer = copyTimers.get(button);
+    if (prevTimer) clearTimeout(prevTimer);
+
+    try {
+      await copyText(text);
+      if (onSuccess) onSuccess();
+      labelEl.textContent = 'Copied!';
+      button.classList.add(copiedClass);
+    } catch {
+      labelEl.textContent = 'Failed';
+      button.classList.remove(copiedClass);
+    }
+
+    const timer = setTimeout(() => {
+      labelEl.textContent = 'Share';
+      button.classList.remove(copiedClass);
+      copyTimers.delete(button);
+    }, 2000);
+    copyTimers.set(button, timer);
+  }
+
+  // --- Cached data loaders ---
+  function getPosts() {
+    if (!postsPromise) {
+      postsPromise = fetch('articles/posts.json')
+        .then((res) => {
+          if (!res.ok) throw new Error('Failed to load posts index');
+          return res.json();
+        })
+        .then((posts) => posts.slice().sort((a, b) => new Date(b.date) - new Date(a.date)))
+        .catch((err) => {
+          postsPromise = null;
+          throw err;
+        });
+    }
+    return postsPromise;
+  }
+
+  function getArticleMarkdown(slug) {
+    if (articleCache.has(slug)) return Promise.resolve(articleCache.get(slug));
+    return fetch(`articles/${encodeURIComponent(slug)}.md`)
+      .then((res) => {
+        if (!res.ok) throw new Error('Not found');
+        return res.text();
+      })
+      .then((text) => {
+        const cleaned = text.replace(/^---[\s\S]*?---\n*/, '');
+        articleCache.set(slug, cleaned);
+        return cleaned;
+      });
   }
 
   // --- Routing ---
@@ -106,6 +213,7 @@
     window.history.pushState({}, '', setParams({ article: null, tab: null, shot: null }));
     showArticleList();
     setActiveTab('articles');
+    ensureArticleListLoaded();
   }
 
   function navigateToShots(shotIndex) {
@@ -114,17 +222,28 @@
     showShotsView(shotIndex);
   }
 
-  // --- Slugify ---
-  function slugify(text) {
-    return text.toLowerCase().replace(/[^\w\s-]/g, '').replace(/\s+/g, '-').replace(/-+/g, '-').trim();
-  }
-
   // --- Tabs ---
   function setActiveTab(tab) {
     activeTab = tab;
-    tabArticles.classList.toggle('tab-active', tab === 'articles');
-    tabShots.classList.toggle('tab-active', tab === 'shots');
+    const isArticles = tab === 'articles';
+    const isShots = tab === 'shots';
+    tabArticles.classList.toggle('tab-active', isArticles);
+    tabShots.classList.toggle('tab-active', isShots);
+    if (isArticles) tabArticles.setAttribute('aria-current', 'page');
+    else tabArticles.removeAttribute('aria-current');
+    if (isShots) tabShots.setAttribute('aria-current', 'page');
+    else tabShots.removeAttribute('aria-current');
   }
+
+  siteLogo.addEventListener('click', (e) => {
+    if (!isPlainLeftClick(e)) return;
+    e.preventDefault();
+    if (activeTab === 'articles' && articleReader.classList.contains('hidden')) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    navigateToHome();
+  });
 
   tabArticles.addEventListener('click', () => {
     if (activeTab === 'articles' && articleReader.classList.contains('hidden')) return;
@@ -132,17 +251,24 @@
   });
 
   tabShots.addEventListener('click', () => {
-    if (activeTab === 'shots') return;
+    if (activeTab === 'shots') {
+      if (activeShot != null) {
+        deactivateShot();
+        window.history.replaceState({}, '', setParams({ tab: 'shots', shot: null }));
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     navigateToShots();
   });
 
-  // --- Back button ---
   backButton.addEventListener('click', () => {
     navigateToHome();
   });
 
   // --- Views ---
   function showArticleList() {
+    loadRequestId++;
     heroSection.classList.remove('hidden');
     articleList.classList.remove('hidden');
     shotsView.classList.add('hidden');
@@ -155,18 +281,20 @@
   }
 
   function showShotsView(highlightIndex) {
+    loadRequestId++;
     heroSection.classList.add('hidden');
     articleList.classList.add('hidden');
     articleReader.classList.add('hidden');
     progressBar.classList.add('hidden');
     progressBar.style.width = '0%';
+    cleanupArticleView();
     shotsView.classList.remove('hidden');
     shotsView.classList.remove('page-enter');
     void shotsView.offsetWidth;
     shotsView.classList.add('page-enter');
     document.title = 'Shots! — Skepsi';
     setActiveTab('shots');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'instant' });
     loadShots(highlightIndex);
   }
 
@@ -179,7 +307,13 @@
     void articleReader.offsetWidth;
     articleReader.classList.add('page-enter');
     progressBar.classList.remove('hidden');
-    window.scrollTo({ top: 0 });
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+
+  function setMobileTocOpen(open) {
+    tocMobileList.classList.toggle('hidden', !open);
+    tocMobileToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    tocChevron.style.transform = open ? 'rotate(180deg)' : '';
   }
 
   function cleanupArticleView() {
@@ -188,8 +322,7 @@
     tocMobileList.innerHTML = '';
     tocMobile.classList.add('hidden');
     tocDesktop.classList.add('hidden');
-    tocMobileList.classList.add('hidden');
-    tocChevron.style.transform = '';
+    setMobileTocOpen(false);
     articleNav.classList.add('hidden');
     navPrev.classList.add('hidden');
     navNext.classList.add('hidden');
@@ -207,11 +340,16 @@
   function generateTOC() {
     const headings = articleContent.querySelectorAll('h1, h2, h3');
     tocHeadings = [];
-    if (headings.length < 2) { tocMobile.classList.add('hidden'); return; }
+    if (headings.length < 2) {
+      tocMobile.classList.add('hidden');
+      tocDesktop.classList.add('hidden');
+      return;
+    }
 
     headings.forEach((heading, index) => {
       if (!heading.id) heading.id = slugify(heading.textContent) || `heading-${index}`;
-      let baseId = heading.id, counter = 1;
+      const baseId = heading.id;
+      let counter = 1;
       while (tocHeadings.some((h) => h.id === heading.id)) heading.id = `${baseId}-${counter++}`;
       tocHeadings.push({ id: heading.id, text: heading.textContent, level: heading.tagName.toLowerCase(), element: heading });
     });
@@ -228,7 +366,7 @@
         if (!isM) a.setAttribute('data-toc-id', h.id);
         a.addEventListener('click', (e) => {
           e.preventDefault();
-          if (isM) { tocMobileList.classList.add('hidden'); tocChevron.style.transform = ''; }
+          if (isM) setMobileTocOpen(false);
           document.getElementById(h.id)?.scrollIntoView({ behavior: 'smooth' });
         });
         list.appendChild(a);
@@ -237,23 +375,23 @@
 
     tocMobile.classList.remove('hidden');
     tocDesktop.classList.remove('hidden');
+    updateActiveTOC();
   }
 
   function updateActiveTOC() {
-    if (!tocHeadings.length) return;
+    if (!tocHeadings.length || articleReader.classList.contains('hidden')) return;
     const scrollPos = window.scrollY + 120;
     let activeId = tocHeadings[0]?.id;
     for (let i = tocHeadings.length - 1; i >= 0; i--) {
-      if (tocHeadings[i].element.offsetTop <= scrollPos) { activeId = tocHeadings[i].id; break; }
+      const top = tocHeadings[i].element.getBoundingClientRect().top + window.scrollY;
+      if (top <= scrollPos) { activeId = tocHeadings[i].id; break; }
     }
     tocDesktopList.querySelectorAll('.toc-link').forEach((l) =>
       l.classList.toggle('active', l.getAttribute('data-toc-id') === activeId));
   }
 
   tocMobileToggle.addEventListener('click', () => {
-    const hidden = tocMobileList.classList.contains('hidden');
-    tocMobileList.classList.toggle('hidden');
-    tocChevron.style.transform = hidden ? 'rotate(180deg)' : '';
+    setMobileTocOpen(tocMobileList.classList.contains('hidden'));
   });
 
   // --- Scroll reveal ---
@@ -263,26 +401,40 @@
     document.getElementById('article-meta')?.classList.add('reveal');
 
     revealObserver = new IntersectionObserver(
-      (entries) => entries.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('revealed'); revealObserver.unobserve(e.target); } }),
-      { threshold: 0.1, rootMargin: '0px 0px -40px 0px' }
+      (entries) => entries.forEach((e) => {
+        if (e.isIntersecting) {
+          e.target.classList.add('revealed');
+          revealObserver.unobserve(e.target);
+        }
+      }),
+      { threshold: 0, rootMargin: '0px 0px -24px 0px' }
     );
     document.querySelectorAll('.reveal').forEach((el) => revealObserver.observe(el));
   }
 
   // --- Scroll handler ---
   function onScroll() {
-    if (scrollRAF) return;
-    scrollRAF = requestAnimationFrame(() => { updateProgressBar(); updateActiveTOC(); scrollRAF = null; });
+    if (articleReader.classList.contains('hidden') || scrollRAF) return;
+    scrollRAF = requestAnimationFrame(() => {
+      updateProgressBar();
+      updateActiveTOC();
+      scrollRAF = null;
+    });
   }
   window.addEventListener('scroll', onScroll, { passive: true });
 
   // --- Load articles index ---
-  async function loadArticlesIndex() {
+  async function ensureArticleListLoaded() {
+    if (articleListRendered) return;
     try {
-      const posts = await (await fetch('articles/posts.json')).json();
-      posts.sort((a, b) => new Date(b.date) - new Date(a.date));
+      const posts = await getPosts();
       loadingState.classList.add('hidden');
-      posts.length ? renderArticleList(posts) : emptyState.classList.remove('hidden');
+      if (posts.length) {
+        renderArticleList(posts);
+      } else {
+        emptyState.classList.remove('hidden');
+      }
+      articleListRendered = true;
     } catch {
       loadingState.textContent = 'Could not load articles.';
     }
@@ -290,49 +442,89 @@
 
   function renderArticleList(posts) {
     articlesContainer.innerHTML = '';
+    const fragment = document.createDocumentFragment();
+
     posts.forEach((post) => {
       const item = document.createElement('div');
       item.className = 'article-item';
+
       const link = document.createElement('a');
-      link.href = '#';
+      link.href = articleHref(post.slug);
       link.className = 'article-link cursor-pointer';
       link.setAttribute('data-slug', post.slug);
-      link.innerHTML = `
-        <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-1 sm:gap-4">
-          <div class="min-w-0 flex-1">
-            <h2 class="text-base sm:text-lg md:text-xl font-serif font-normal leading-snug mb-0.5 sm:mb-1">${post.title}</h2>
-            ${post.excerpt ? `<p class="text-sm text-black/40 dark:text-white/40 font-light line-clamp-2 sm:line-clamp-1">${post.excerpt}</p>` : ''}
-          </div>
-          <time class="text-xs font-mono text-black/30 dark:text-white/30 whitespace-nowrap sm:pt-1.5 tracking-wide">${formatDateShort(post.date)}</time>
-        </div>`;
-      link.addEventListener('click', (e) => { e.preventDefault(); navigateToArticle(post.slug); });
+
+      const row = document.createElement('div');
+      row.className = 'flex flex-col sm:flex-row sm:items-start sm:justify-between gap-1 sm:gap-4';
+
+      const textWrap = document.createElement('div');
+      textWrap.className = 'min-w-0 flex-1';
+
+      const title = document.createElement('h2');
+      title.className = 'text-base sm:text-lg md:text-xl font-serif font-normal leading-snug mb-0.5 sm:mb-1';
+      title.textContent = post.title;
+      textWrap.appendChild(title);
+
+      if (post.excerpt) {
+        const excerpt = document.createElement('p');
+        excerpt.className = 'text-sm text-black/60 dark:text-white/60 font-light line-clamp-2 sm:line-clamp-1';
+        excerpt.textContent = post.excerpt;
+        textWrap.appendChild(excerpt);
+      }
+
+      const time = document.createElement('time');
+      time.dateTime = post.date;
+      time.className = 'text-xs font-mono text-black/55 dark:text-white/55 whitespace-nowrap sm:pt-1.5 tracking-wide';
+      time.textContent = formatDateShort(post.date);
+
+      row.appendChild(textWrap);
+      row.appendChild(time);
+      link.appendChild(row);
+
+      link.addEventListener('click', (e) => {
+        if (!isPlainLeftClick(e)) return;
+        e.preventDefault();
+        navigateToArticle(post.slug);
+      });
+
       item.appendChild(link);
-      articlesContainer.appendChild(item);
+      fragment.appendChild(item);
     });
+
+    articlesContainer.appendChild(fragment);
   }
 
   // --- Load article ---
   async function loadArticle(slug) {
+    const requestId = ++loadRequestId;
     cleanupArticleView();
     showArticleReader();
     setActiveTab('articles');
-    articleContent.innerHTML = '<p class="text-black/30 dark:text-white/30 font-light">Loading...</p>';
+    articleTitle.textContent = '';
+    articleDate.textContent = '';
+    articleContent.innerHTML = '<p class="text-black/55 dark:text-white/55 font-light">Loading...</p>';
+
     try {
-      const posts = await (await fetch('articles/posts.json')).json();
+      const [posts, content] = await Promise.all([
+        getPosts(),
+        getArticleMarkdown(slug).catch(() => null),
+      ]);
+      if (requestId !== loadRequestId) return;
+
       const post = posts.find((p) => p.slug === slug);
-      if (!post) {
+      if (!post || content == null) {
         articleTitle.textContent = 'Article not found';
         articleDate.textContent = '';
-        articleContent.innerHTML = '<p class="text-black/40 dark:text-white/40">This article does not exist.</p>';
+        articleContent.innerHTML = '<p class="text-black/60 dark:text-white/60">This article does not exist.</p>';
+        progressBar.classList.add('hidden');
+        progressBar.style.width = '0%';
+        document.title = 'Article not found — Skepsi';
         return;
       }
-      const mdRes = await fetch(`articles/${post.slug}.md`);
-      if (!mdRes.ok) throw new Error('Not found');
-      const content = (await mdRes.text()).replace(/^---[\s\S]*?---\n*/, '');
 
       articleTitle.textContent = post.title;
       articleDate.textContent = formatDate(post.date);
-      articleContent.innerHTML = marked.parse(content);
+      articleDate.dateTime = post.date;
+      articleContent.innerHTML = renderMarkdown(content);
 
       articleContent.querySelectorAll('table').forEach((table) => {
         if (!table.parentElement.classList.contains('table-wrapper')) {
@@ -345,17 +537,36 @@
 
       generateTOC();
       setupScrollReveal();
-      posts.sort((a, b) => new Date(b.date) - new Date(a.date));
       renderArticleNav(slug, posts);
-      document.title = post.title;
+      document.title = `${post.title} — Skepsi`;
     } catch {
+      if (requestId !== loadRequestId) return;
       articleTitle.textContent = 'Error';
       articleDate.textContent = '';
-      articleContent.innerHTML = '<p class="text-black/40 dark:text-white/40">Could not load this article.</p>';
+      articleContent.innerHTML = '<p class="text-black/60 dark:text-white/60">Could not load this article.</p>';
+      progressBar.classList.add('hidden');
+      progressBar.style.width = '0%';
+      document.title = 'Error — Skepsi';
     }
   }
 
   // --- Prev / Next nav ---
+  function bindArticleNavLink(link, titleEl, post) {
+    if (!post) {
+      link.classList.add('hidden');
+      link.onclick = null;
+      return;
+    }
+    link.href = articleHref(post.slug);
+    link.classList.remove('hidden');
+    titleEl.textContent = post.title;
+    link.onclick = (e) => {
+      if (!isPlainLeftClick(e)) return;
+      e.preventDefault();
+      navigateToArticle(post.slug);
+    };
+  }
+
   function renderArticleNav(currentSlug, sortedPosts) {
     const idx = sortedPosts.findIndex((p) => p.slug === currentSlug);
     if (idx === -1) { articleNav.classList.add('hidden'); return; }
@@ -363,26 +574,35 @@
     const next = idx > 0 ? sortedPosts[idx - 1] : null;
     if (!prev && !next) { articleNav.classList.add('hidden'); return; }
     articleNav.classList.remove('hidden');
-    if (prev) { navPrev.classList.remove('hidden'); navPrevTitle.textContent = prev.title; navPrev.onclick = (e) => { e.preventDefault(); navigateToArticle(prev.slug); }; } else navPrev.classList.add('hidden');
-    if (next) { navNext.classList.remove('hidden'); navNextTitle.textContent = next.title; navNext.onclick = (e) => { e.preventDefault(); navigateToArticle(next.slug); }; } else navNext.classList.add('hidden');
+    bindArticleNavLink(navPrev, navPrevTitle, prev);
+    bindArticleNavLink(navNext, navNextTitle, next);
   }
 
   // --- Shots ---
-  let shotsLoaded = false;
-
   async function loadShots(highlightIndex) {
     if (!shotsLoaded) {
-      try {
-        const text = await (await fetch('articles/shots.md')).text();
-        const blocks = text.split(/\n\s*---\s*\n/).map((s) => s.trim()).filter((s) => s.length > 0);
-        shotsLoading.classList.add('hidden');
-        renderShots(blocks);
-        shotsLoaded = true;
-      } catch {
-        shotsLoading.textContent = 'Could not load shots.';
-        return;
+      if (!shotsPromise) {
+        shotsPromise = fetch('articles/shots.md')
+          .then((res) => {
+            if (!res.ok) throw new Error('Failed to load shots');
+            return res.text();
+          })
+          .then((text) => {
+            const blocks = text.split(/\n\s*---\s*\n/).map((s) => s.trim()).filter((s) => s.length > 0);
+            shotsLoading.classList.add('hidden');
+            renderShots(blocks);
+            shotsLoaded = true;
+          })
+          .catch(() => {
+            shotsPromise = null;
+            shotsLoading.textContent = 'Could not load shots.';
+          });
       }
+      await shotsPromise;
+      if (!shotsLoaded) return;
     }
+
+    if (activeTab !== 'shots') return;
     if (highlightIndex != null) {
       const idx = parseInt(highlightIndex, 10);
       if (!isNaN(idx)) requestAnimationFrame(() => activateShot(idx, true));
@@ -391,21 +611,38 @@
     }
   }
 
+  function toggleShotSelection(idx) {
+    if (activeShot === idx) {
+      deactivateShot();
+      window.history.replaceState({}, '', setParams({ tab: 'shots', shot: null }));
+    } else {
+      activateShot(idx, false);
+      window.history.replaceState({}, '', setParams({ tab: 'shots', shot: idx }));
+    }
+  }
+
   function renderShots(blocks) {
     shotsContainer.innerHTML = '';
+    const fragment = document.createDocumentFragment();
+    const datePattern = /^[A-Za-z]{3,}\s+\d{1,2},?\s+\d{4}$/;
+
     blocks.forEach((block, i) => {
       const lines = block.split('\n');
       const firstLine = lines[0].trim();
-      const datePattern = /^[A-Za-z]{3,}\s+\d{1,2},?\s+\d{4}$/;
-      let date = '', body = '';
-      if (datePattern.test(firstLine)) { date = firstLine; body = lines.slice(1).join('\n').trim(); }
-      else { body = block; }
+      let date = '';
+      let body = '';
+      if (datePattern.test(firstLine)) {
+        date = firstLine;
+        body = lines.slice(1).join('\n').trim();
+      } else {
+        body = block;
+      }
 
-      const html = marked.parseInline(body);
       const card = document.createElement('div');
       card.className = 'shot-card';
       card.id = `shot-${i}`;
-      card.style.animationDelay = `${i * 0.07}s`;
+      card.tabIndex = 0;
+      card.style.animationDelay = `${Math.min(i, 10) * 0.05}s`;
       card.setAttribute('data-shot-index', i);
 
       card.innerHTML = `
@@ -416,10 +653,10 @@
             <span class="shot-handle">@pixcel25</span>
           </div>
         </div>
-        <p class="shot-text">${html}</p>
+        <div class="shot-text">${renderMarkdown(body)}</div>
         <div class="shot-footer">
           ${date ? `<time class="shot-date">${date}</time>` : '<span class="shot-date"></span>'}
-          <button class="shot-share-btn" aria-label="Share this shot" data-index="${i}">
+          <button type="button" class="shot-share-btn" aria-label="Share this shot" data-index="${i}">
             <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="18" cy="5" r="3" stroke-width="1.8"/>
               <circle cx="6" cy="12" r="3" stroke-width="1.8"/>
@@ -432,67 +669,58 @@
 
       card.addEventListener('click', (e) => {
         if (e.target.closest('.shot-share-btn')) return;
-        const idx = parseInt(card.getAttribute('data-shot-index'), 10);
-        if (activeShot === idx) {
-          deactivateShot();
-          window.history.replaceState({}, '', setParams({ shot: null }));
-        } else {
-          activateShot(idx, false);
-          window.history.replaceState({}, '', setParams({ tab: 'shots', shot: idx }));
+        toggleShotSelection(i);
+      });
+
+      card.addEventListener('keydown', (e) => {
+        if (e.target.closest('.shot-share-btn')) return;
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          toggleShotSelection(i);
         }
       });
 
       const shareBtn = card.querySelector('.shot-share-btn');
-      shareBtn.addEventListener('click', async (e) => {
+      const shareBtnLabel = shareBtn.querySelector('.shot-share-label');
+      shareBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        const idx = parseInt(shareBtn.getAttribute('data-index'), 10);
-        const fullUrl = setParams({ tab: 'shots', shot: idx }).toString();
-        try {
-          if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(fullUrl);
-          else {
-            const inp = document.createElement('input');
-            inp.value = fullUrl; inp.setAttribute('readonly', ''); inp.style.cssText = 'position:fixed;opacity:0';
-            document.body.appendChild(inp); inp.select(); document.execCommand('copy'); inp.remove();
-          }
-          const label = shareBtn.querySelector('.shot-share-label');
-          label.textContent = 'Copied!';
-          shareBtn.classList.add('shot-share-copied');
-          setTimeout(() => { label.textContent = 'Share'; shareBtn.classList.remove('shot-share-copied'); }, 2000);
-        } catch {}
+        const fullUrl = setParams({ article: null, tab: 'shots', shot: i }).toString();
+        handleCopyButton(fullUrl, shareBtn, shareBtnLabel, 'shot-share-copied');
       });
 
-      shotsContainer.appendChild(card);
+      fragment.appendChild(card);
     });
+
+    shotsContainer.appendChild(fragment);
   }
 
   function activateShot(idx, scroll) {
     deactivateShot();
-    activeShot = idx;
     const card = document.getElementById(`shot-${idx}`);
     if (!card) return;
+    activeShot = idx;
     card.classList.add('shot-highlighted');
+    card.setAttribute('aria-current', 'true');
     if (scroll) setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'center' }), 100);
   }
 
   function deactivateShot() {
-    if (activeShot != null) document.getElementById(`shot-${activeShot}`)?.classList.remove('shot-highlighted');
+    if (activeShot != null) {
+      const prev = document.getElementById(`shot-${activeShot}`);
+      prev?.classList.remove('shot-highlighted');
+      prev?.removeAttribute('aria-current');
+    }
     activeShot = null;
   }
 
   // --- Article share button ---
   if (shareButton) {
-    shareButton.addEventListener('click', async () => {
-      try {
-        if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(window.location.href);
-        else {
-          const inp = document.createElement('input');
-          inp.value = window.location.href; inp.setAttribute('readonly', ''); inp.style.cssText = 'position:fixed;opacity:0';
-          document.body.appendChild(inp); inp.select(); document.execCommand('copy'); inp.remove();
-        }
-        shareIcon.classList.remove('share-animate'); void shareIcon.offsetWidth; shareIcon.classList.add('share-animate');
-        shareButton.classList.add('copied'); shareLabel.textContent = 'Copied!';
-        setTimeout(() => { shareButton.classList.remove('copied'); shareLabel.textContent = 'Share'; }, 2000);
-      } catch {}
+    shareButton.addEventListener('click', () => {
+      handleCopyButton(window.location.href, shareButton, shareLabel, 'copied', () => {
+        shareIcon.classList.remove('share-animate');
+        void shareIcon.offsetWidth;
+        shareIcon.classList.add('share-animate');
+      });
     });
   }
 
@@ -503,18 +731,27 @@
     const shot = getParam('shot');
     if (slug) loadArticle(slug);
     else if (tab === 'shots') showShotsView(shot);
-    else { showArticleList(); setActiveTab('articles'); }
+    else {
+      showArticleList();
+      setActiveTab('articles');
+      ensureArticleListLoaded();
+    }
   });
 
   // --- Init ---
-  async function init() {
-    await loadArticlesIndex();
+  function init() {
     const slug = getParam('article');
     const tab  = getParam('tab');
     const shot = getParam('shot');
-    if (slug) loadArticle(slug);
-    else if (tab === 'shots') showShotsView(shot);
-    else setActiveTab('articles');
+
+    if (slug) {
+      loadArticle(slug);
+    } else if (tab === 'shots') {
+      showShotsView(shot);
+    } else {
+      setActiveTab('articles');
+      ensureArticleListLoaded();
+    }
   }
 
   init();

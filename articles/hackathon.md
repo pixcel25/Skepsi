@@ -1,5 +1,3 @@
-# Lessons from Hackathons
-
 ## Introduction
 
 I have participated in more than 5 hackathons with a lot to learn from each one. It's been a pleasant experience and, with no plans of stopping, I decided to reflect on the things I learnt.

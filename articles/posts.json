@@ -1,21 +1,21 @@
 [
   {
+    "slug": "software2026",
+    "title": "Software I am thankful for in 2026",
+    "date": "2026-12-30",
+    "excerpt": "Five software applications that helped my day-to-day workflow in 2026."
+  },
+  {
     "slug": "Friction in Programming",
     "title": "Friction in Programming",
     "date": "2026-11-07",
     "excerpt": "A little friction can improve focus, planning, and the quality of our work."
   },
   {
-    "slug": "AI-experience",
-    "title": "The next step for AI is Experience",
-    "date": "2026-06-01",
-    "excerpt": "AI companies won't just be selling models. They'll be selling experiences."
-  },
-  {
-    "slug": "hackathon",
-    "title": "Lessons from Hackathons",
-    "date": "2026-06-09",
-    "excerpt": "Some lessons I learnt from hackathons."
+    "slug": "pay-that-toll",
+    "title": "Pay That Toll",
+    "date": "2026-10-10",
+    "excerpt": "Everything has a toll, a price to pay."
   },
   {
     "slug": "internet",
@@ -24,9 +24,15 @@
     "excerpt": "How I would rebuild the internet."
   },
   {
-    "slug": "pay-that-toll",
-    "title": "Pay That Toll",
-    "date": "2026-10-10",
-    "excerpt": "Everything has a toll, a price to pay."
+    "slug": "hackathon",
+    "title": "Lessons from Hackathons",
+    "date": "2026-06-09",
+    "excerpt": "Some lessons I learnt from hackathons."
+  },
+  {
+    "slug": "AI-experience",
+    "title": "The next step for AI is Experience",
+    "date": "2026-06-01",
+    "excerpt": "AI companies won't just be selling models. They'll be selling experiences."
   }
 ]

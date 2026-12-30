@@ -1,6 +1,3 @@
-
-# Friction in programming
-
 A common misconception among people is that friction slows work and makes us less productive. This is true for the most part in reality, but zero friction can sometimes lead to declined productivity.
 
 My team was at a 24 hour hackathon and was assigned a project on a short deadline. We built a proper MVP with a hardware prototype and won.

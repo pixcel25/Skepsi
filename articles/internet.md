@@ -1,5 +1,3 @@
-# Rebuilding the internet
-
 I have been thinking about how boring the current internet has become. Everything is an algorithm; everything is trying to steal your time, make you feel worse, and take the last penny from you. You know the drill. But it wasn't always this way. The internet used to be a haven. So I began to think: if we had to rebuild the "good" internet from scratch, what would the fundamental rules be? Here are a few suggestions.
 
 These ideas are directly influenced by my use of the internet, especially social media. It has a lot of good use cases, but now more than ever it has more negatives. Many of these are intentional problems manufactured by companies to drive profit while negatively affecting users. A lot of this can be avoided.
